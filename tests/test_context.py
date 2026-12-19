@@ -138,3 +138,12 @@ def test_chain_source_finds_keys_from_sources_that_list_them(tmp_path):
     wiki = WikipediaSource(cache_path=tmp_path / "wiki.json", session=FakeSession(error=AssertionError("no lookups")))
     chain = ChainSource(FileSource({"Kubernetes": ["kubectl"]}), wiki, FileSource({"kubernetes": ["etcd"]}))
     assert chain.entities_in("our kubernetes cluster") == ["Kubernetes"]
+
+
+def test_file_source_treats_number_words_as_digits():
+    # Whisper writes "Formula 1" or "Formula One" depending on the chunk.
+    source = FileSource({"Formula 1": ["Monza"]})
+    assert source.related_terms("Formula One") == ["Monza"]
+    assert source.entities_in("the formula one race") == ["Formula 1"]
+    assert FileSource({"Formula One": ["Monza"]}).related_terms("formula 1") == ["Monza"]
+    assert source.entities_in("someone won one race") == []

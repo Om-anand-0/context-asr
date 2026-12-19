@@ -172,9 +172,15 @@ class ContextualTranscriber:
                     break
                 if name not in self._lookups:
                     self._lookups[name] = self.source.related_terms(name)
-                if self._lookups[name]:
-                    memory.add_topic(name, self._lookups[name])
-                    added.append(name)
+                terms = self._lookups[name]
+                if terms:
+                    # "Formula One" after "Formula 1": another name for a live topic.
+                    same = next((n for n, t in memory.topics.items() if t.terms == terms), None)
+                    if same:
+                        memory.mention(same)
+                    else:
+                        memory.add_topic(name, terms)
+                        added.append(name)
                     break
         return added
 

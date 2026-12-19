@@ -156,3 +156,9 @@ def test_vad_cuts_at_short_pauses(monkeypatch):
     t = ContextualTranscriber(model=ScriptedModel(""))
     assert t._chunks(None) == [(0, int(11.7 * sr)), (int(11.7 * sr), int(17.8 * sr))]
     assert seen["min_silence"] == 500
+
+
+def test_two_spellings_of_one_topic_share_it():
+    # The terms file key is "Formula 1"; Whisper wrote "Formula One". Same terms, one topic.
+    t, result = _run_once(" Did you watch the Formula One race?", FileSource({"Formula 1": ["Monza"]}))
+    assert result.chunks[0]["new_topics"] == ["Formula 1"]

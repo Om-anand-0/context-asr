@@ -25,6 +25,17 @@ class ContextSource(Protocol):
 # Whisper wrote in lowercase ("game of thrones") is still found.
 
 
+_NUMBER_WORDS = dict(zip(
+    "zero one two three four five six seven eight nine ten eleven twelve".split(),
+    map(str, range(13)),
+))
+
+
+def _key(entity: str) -> str:
+    """Lowercase, number words as digits: "Formula One" and "formula 1" are one key."""
+    return re.sub(r"\w+", lambda m: _NUMBER_WORDS.get(m[0], m[0]), entity.lower())
+
+
 def _dedupe(terms):
     seen, result = set(), []
     for term in terms:
@@ -41,17 +52,17 @@ class FileSource:
         data = path_or_dict
         if not isinstance(data, dict):
             data = json.loads(Path(data).read_text(encoding="utf-8"))
-        self.terms = {key.lower(): list(value) for key, value in data.items()}
+        self.terms = {_key(key): list(value) for key, value in data.items()}
         self.keys = list(data)
 
     def related_terms(self, entity: str) -> list[str]:
-        return self.terms.get(entity.lower(), [])
+        return self.terms.get(_key(entity), [])
 
     def entities_in(self, text: str) -> list[str]:
         """Keys `text` mentions, whatever the case: "game of thrones" -> "Game of Thrones"."""
+        text = _key(text)
         return [
-            key for key in self.keys
-            if re.search(rf"(?<!\w){re.escape(key)}(?!\w)", text, re.IGNORECASE)
+            key for key in self.keys if re.search(rf"(?<!\w){re.escape(_key(key))}(?!\w)", text)
         ]
 
 
