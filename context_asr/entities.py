@@ -63,6 +63,8 @@ def _heuristic_entities(text: str) -> list[str]:
         for i, token in enumerate(tokens):
             if _is_name_word(token) and not (i == 0 and token in STOPWORDS):
                 run.append(token)
+            elif run and token.isdigit():  # "Formula 1", "Apollo 11"; never starts a run
+                run.append(token)
             elif run and token in CONNECTORS and _name_follows(tokens, i):
                 run.append(token)
             else:

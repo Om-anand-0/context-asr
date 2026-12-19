@@ -20,6 +20,11 @@ class ContextSource(Protocol):
     def related_terms(self, entity: str) -> list[str]: ...
 
 
+# A source may also define entities_in(text) -> list[str]: the entities it knows that
+# `text` mentions, in any case. The pipeline uses it when there is one, so a topic
+# Whisper wrote in lowercase ("game of thrones") is still found.
+
+
 def _dedupe(terms):
     seen, result = set(), []
     for term in terms:
@@ -37,9 +42,17 @@ class FileSource:
         if not isinstance(data, dict):
             data = json.loads(Path(data).read_text(encoding="utf-8"))
         self.terms = {key.lower(): list(value) for key, value in data.items()}
+        self.keys = list(data)
 
     def related_terms(self, entity: str) -> list[str]:
         return self.terms.get(entity.lower(), [])
+
+    def entities_in(self, text: str) -> list[str]:
+        """Keys `text` mentions, whatever the case: "game of thrones" -> "Game of Thrones"."""
+        return [
+            key for key in self.keys
+            if re.search(rf"(?<!\w){re.escape(key)}(?!\w)", text, re.IGNORECASE)
+        ]
 
 
 class ChainSource:
@@ -50,6 +63,11 @@ class ChainSource:
 
     def related_terms(self, entity: str) -> list[str]:
         return _dedupe(t for s in self.sources for t in s.related_terms(entity))
+
+    def entities_in(self, text: str) -> list[str]:
+        return _dedupe(
+            e for s in self.sources if hasattr(s, "entities_in") for e in s.entities_in(text)
+        )
 
 
 def _mentions(term: str, text: str) -> int:

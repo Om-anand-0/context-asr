@@ -26,7 +26,7 @@ output is rewritten to the glossary spelling.
 ## How it works
 
 ```
- audio ──► VAD chunks (≤15 s, cut at pauses)
+ audio ──► VAD chunks (≤15 s, cut at pauses of 0.5 s or more)
                │
                ▼
         ┌─────────────┐   prompt: "Glossary: Westeros, Tyrion Lannister, ... <last 25 words>"
@@ -47,7 +47,7 @@ output is rewritten to the glossary spelling.
 
 | Module | What it does |
 |---|---|
-| `entities.py` | `extract_entities(text)`: runs of capitalized words (with `of`/`the`/`and` inside titles), or spaCy NER with `use_spacy=True` |
+| `entities.py` | `extract_entities(text)`: runs of capitalized words (with `of`/`the`/`and` inside titles, digits after a name like "Formula 1"), or spaCy NER with `use_spacy=True` |
 | `context.py` | `WikipediaSource`, `FileSource`, `ChainSource`. All implement `related_terms(entity) -> list[str]` |
 | `fuzzy.py` | `closest()` / `correct_text()`: near-miss names via Metaphone + edit distance |
 | `memory.py` | `ContextMemory`: topic scores, decay, and the prompt builder (about 200 tokens max) |
@@ -130,6 +130,9 @@ name is noise.
 - **Whisper's prompt is short.** It holds about 224 tokens, and we cap ours at about 200
   (estimated at 4 chars per token). A long topic list gets cut off, and two topics share the space
   round-robin.
+- **Lowercase topics are only found in a terms file.** Terms-file keys are matched in any case
+  ("game of thrones"), so a key that is also an everyday word ("Go") counts as mentioned whenever
+  someone says it. With Wikipedia alone, a topic Whisper writes in lowercase is still missed.
 - **The heuristic finds false entities.** Any capitalized word at the start of a sentence that
   isn't in `STOPWORDS` counts as an entity ("Somehow we..."). "And" can join two names into one
   ("Westeros and Essos"). Use `--spacy` for real NER.

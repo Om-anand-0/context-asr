@@ -5,8 +5,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .context import ContextSource
-from .entities import extract_entities
+from .context import ContextSource, _dedupe
+from .entities import CONNECTORS, STOPWORDS, extract_entities
 from .fuzzy import closest, correct_text
 from .memory import ContextMemory
 
@@ -55,6 +55,7 @@ class ContextualTranscriber:
         use_spacy: bool = False,
         correct: bool = True,
         max_chunk_seconds: float = 15.0,
+        min_silence_ms: int = 500,
         device: str = "auto",
         compute_type: str = "default",
     ):
@@ -69,6 +70,7 @@ class ContextualTranscriber:
         self.use_spacy = use_spacy
         self.correct = correct
         self.max_chunk_seconds = max_chunk_seconds
+        self.min_silence_ms = min_silence_ms
         self._lookups: dict[str, list[str]] = {}  # entity -> terms, per transcriber
 
     def transcribe(self, audio, use_context: bool = True) -> Result:
@@ -125,7 +127,10 @@ class ContextualTranscriber:
     def _chunks(self, audio: np.ndarray) -> list[tuple[int, int]]:
         from faster_whisper.vad import VadOptions, get_speech_timestamps
 
-        speech = get_speech_timestamps(audio, VadOptions())
+        # faster-whisper's default waits for 2 s of silence, which normal speech rarely
+        # has: everything became one segment and got hard-split mid-word every 15 s.
+        options = VadOptions(min_silence_duration_ms=self.min_silence_ms)
+        speech = get_speech_timestamps(audio, options)
         return group_segments(speech, int(self.max_chunk_seconds * SAMPLE_RATE))
 
     def _decode(self, chunk: np.ndarray, prompt: str) -> str:
@@ -141,7 +146,11 @@ class ContextualTranscriber:
     def _learn(self, text: str, memory: ContextMemory) -> list[str]:
         """Bump known topics, look up new entities. Returns names of topics added."""
         added = []
-        for entity in extract_entities(text, use_spacy=self.use_spacy):
+        # Terms-file keys are found in any case: Whisper sometimes writes the topic
+        # in lowercase ("game of thrones"), which the capitalization pass can't see.
+        known = getattr(self.source, "entities_in", None)
+        entities = extract_entities(text, use_spacy=self.use_spacy)
+        for entity in _dedupe([*(known(text) if known else []), *entities]):
             if memory.mention(entity):
                 continue
             # "Tyrion" when Game of Thrones is live: same topic, no lookup.
@@ -157,9 +166,27 @@ class ContextualTranscriber:
                 continue
             if self.source is None:
                 continue
-            if entity not in self._lookups:
-                self._lookups[entity] = self.source.related_terms(entity)
-            if self._lookups[entity]:
-                memory.add_topic(entity, self._lookups[entity])
-                added.append(entity)
+            # "Watching Game of Thrones" misses; "Game of Thrones" doesn't.
+            for name in _shorter_runs(entity):
+                if name != entity and memory.mention(name):
+                    break
+                if name not in self._lookups:
+                    self._lookups[name] = self.source.related_terms(name)
+                if self._lookups[name]:
+                    memory.add_topic(name, self._lookups[name])
+                    added.append(name)
+                    break
         return added
+
+
+def _shorter_runs(entity: str) -> list[str]:
+    """The entity, then with leading words dropped one at a time.
+
+    Skips runs that start on a connector ("of Thrones") and lone stopwords ("The").
+    """
+    words = entity.split()
+    runs = [" ".join(words[i:]) for i in range(len(words))]
+    return [
+        r for r in runs
+        if r.split()[0] not in CONNECTORS and not (" " not in r and r in STOPWORDS)
+    ]

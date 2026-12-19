@@ -124,3 +124,17 @@ def test_rank_terms_orders_links_by_frequency_and_drops_unmentioned():
     text = "Intro about Westeros.\n\n== Body ==\nAidan Gillen. Tyrion Lannister and Tyrion Lannister again."
     terms = rank_terms("Game of Thrones", text, ["Aidan Gillen", "Abbott Elementary", "Tyrion Lannister"])
     assert terms == ["Game of Thrones", "Tyrion Lannister", "Aidan Gillen"]
+
+
+def test_file_source_finds_its_keys_in_any_case():
+    # Whisper sometimes writes the topic in lowercase, which the capitalization pass can't see.
+    source = FileSource({"Game of Thrones": ["Westeros"], "Formula 1": ["Monza"], "F1": ["DRS"]})
+    text = "game of thrones is great, and so is FORMULA 1. endgame of thronesy isn't."
+    assert source.entities_in(text) == ["Game of Thrones", "Formula 1"]
+    assert source.entities_in("nothing here") == []
+
+
+def test_chain_source_finds_keys_from_sources_that_list_them(tmp_path):
+    wiki = WikipediaSource(cache_path=tmp_path / "wiki.json", session=FakeSession(error=AssertionError("no lookups")))
+    chain = ChainSource(FileSource({"Kubernetes": ["kubectl"]}), wiki, FileSource({"kubernetes": ["etcd"]}))
+    assert chain.entities_in("our kubernetes cluster") == ["Kubernetes"]

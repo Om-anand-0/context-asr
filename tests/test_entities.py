@@ -57,3 +57,13 @@ def test_possessive_inside_a_name_is_kept():
 
 def test_consecutive_connectors():
     assert extract_entities("We watched House of the Dragon.") == ["House of the Dragon"]
+
+
+def test_digits_continue_a_name():
+    # Whisper writes "Formula 1"; the run used to stop at "Formula" and miss the topic.
+    assert extract_entities("Did you watch the Formula 1 race at Monza?") == ["Formula 1", "Monza"]
+    assert extract_entities("Apollo 11 landed, then Windows 95 shipped.") == ["Apollo 11", "Windows 95"]
+
+
+def test_numbers_alone_are_not_names():
+    assert extract_entities("He won 3 races on lap 12 in 2019.") == []
